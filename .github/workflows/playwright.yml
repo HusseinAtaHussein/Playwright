@@ -4,10 +4,24 @@ on:
     branches: [ main, master ]
   pull_request:
     branches: [ main, master ]
+  # Manual run from the Actions tab: "Run workflow" -> pick a profile
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Maven profile to run
+        type: choice
+        options:
+          - API
+          - Navigation
+        default: API
+
 jobs:
   test:
     # Playwright 1.50 doesn't support ubuntu-latest (26.04); pin until Playwright is upgraded
     runs-on: ubuntu-24.04
+    env:
+      # Push and pull_request runs have no input, so they fall back to API
+      PROFILE: ${{ inputs.profile || 'API' }}
     steps:
       - uses: actions/checkout@v6
 
@@ -17,17 +31,24 @@ jobs:
           java-version: '21'
           cache: maven
 
+      # API tests don't use a browser, so only install browsers for Navigation
       - name: Install Playwright browsers
-        run: mvn -B -q compile exec:java -D exec.mainClass=com.microsoft.playwright.CLI -D exec.args="install --with-deps chromium firefox"
+        if: env.PROFILE == 'Navigation'
+        run: mvn -B -q compile exec:java -D exec.mainClass=com.microsoft.playwright.CLI -D exec.args="install --with-deps chromium"
 
-      # Tests launch headed browsers (setHeadless(false)), so run them on a virtual display
-      - name: mvn test -P API
-        run: mvn -B test -P API
+      - name: mvn test -P ${{ env.PROFILE }}
+        run: |
+          if [ "$PROFILE" = "Navigation" ]; then
+            # Navigation launches a headed browser (setHeadless(false)), so give it a virtual display
+            xvfb-run --auto-servernum mvn -B test -P Navigation
+          else
+            mvn -B test -P "$PROFILE"
+          fi
 
       - uses: actions/upload-artifact@v5
         if: ${{ !cancelled() }}
         with:
-          name: test-results
+          name: test-results-${{ env.PROFILE }}
           path: |
             allure-results/
             target/surefire-reports/
