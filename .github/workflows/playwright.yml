@@ -22,7 +22,7 @@ jobs:
 
       # Tests launch headed browsers (setHeadless(false)), so run them on a virtual display
       - name: mvn test -P API
-        run: xvfb-run --auto-servernum mvn -B test
+        run: mvn -B test -P API
 
       - uses: actions/upload-artifact@v5
         if: ${{ !cancelled() }}
